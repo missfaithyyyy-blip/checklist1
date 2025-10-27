@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Checklist + Progress</title>
+<style>
+  :root{
+    --bg:#f6f8fb;
+    --card:#ffffff;
+    --accent:#2b7cff;
+    --muted:#666;
+    --success:#34c759;
+  }
+  body{
+    margin:0;
+    font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background:var(--bg);
+    color:#111;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding:24px;
+  }
+  .wrap{
+    width:100%;
+    max-width:720px;
+    background:var(--card);
+    border-radius:12px;
+    box-shadow:0 6px 20px rgba(20,30,60,0.08);
+    padding:20px;
+  }
+  h1{font-size:18px;margin:0 0 8px}
+  p.description{margin:0 0 16px;color:var(--muted);font-size:14px}
+  .progress-wrap{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .progress-bar{
+    flex:1;
+    height:12px;
+    background: #e8eefc;
+    border-radius:999px;
+    overflow:hidden;
+    position:relative;
+  }
+  .progress-bar > span{
+    display:block;
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg,var(--accent), #5aa0ff);
+    border-radius:999px;
+    transition:width .35s ease;
+  }
+  .progress-text{min-width:68px;text-align:right;font-size:13px;color:var(--muted)}
+  ul.checklist{list-style:none;padding:0;margin:8px 0 16px}
+  li.item{
+    display:flex;
+    gap:12px;
+    align-items:center;
+    padding:10px 8px;
+    border-radius:8px;
+    transition:background .12s;
+  }
+  li.item:hover{background:#fbfcff}
+  .checkbox{
+    width:22px;height:22px;border-radius:5px;border:2px solid #d6dde9;
+    display:inline-grid;place-items:center;cursor:pointer;
+    flex-shrink:0;background:white;
+  }
+  .checkbox.checked{background:var(--success);border-color:var(--success);color:white}
+  .checkbox svg{width:14px;height:14px;pointer-events:none}
+  .item-label{flex:1;font-size:15px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  button{
+    background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;
+    box-shadow:0 6px 18px rgba(43,124,255,0.12);
+  }
+  button.ghost{background:transparent;color:var(--accent);box-shadow:none;border:1px solid rgba(43,124,255,0.12)}
+  small.hint{display:block;margin-top:10px;color:var(--muted);font-size:13px}
+  @media(max-width:420px){
+    .progress-text{display:none}
+  }
+</style>
+</head>
+<body>
+  <main class="wrap" role="application" aria-label="Checklist">
+    <h1>My Checklist</h1>
+    <p class="description">Tap each item when it's done. Progress saves automatically in your browser.</p>
+
+    <div class="progress-wrap" aria-hidden="false">
+      <div class="progress-bar" aria-hidden="true"><span id="progressFill"></span></div>
+      <div class="progress-text" id="progressText">0%</div>
+    </div>
+
+    <ul class="checklist" id="checklist" role="list">
+      <!-- Items inserted by JS -->
+    </ul>
+
+    <div class="controls" role="group" aria-label="Checklist controls">
+      <button id="markAll">Mark all done</button>
+      <button id="clearAll" class="ghost">Reset</button>
+    </div>
+
+    <small class="hint">Thank you!</small>
+  </main>
+
+<script>
+/*
+  Simple checklist with localStorage persistence.
+  Edit the `DEFAULT_ITEMS` array to change checklist text.
+*/
+(function(){
+  const STORAGE_KEY = 'simple_checklist_v1';
+  const DEFAULT_ITEMS = [
+    'Watch lesson video',
+    'Complete practice quiz',
+    'Write new words (5 mins)',
+    'Submit short speaking task',
+    'Review mistakes'
+  ];
+
+  const el = {
+    list: document.getElementById('checklist'),
+    progressText: document.getElementById('progressText'),
+    progressFill: document.getElementById('progressFill'),
+    markAllBtn: document.getElementById('markAll'),
+    clearAllBtn: document.getElementById('clearAll')
+  };
+
+  // Load from storage or default
+  function loadData(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return DEFAULT_ITEMS.map((t,i)=>({id:i,text:t,done:false}));
+      const parsed = JSON.parse(raw);
+      // basic migration: if items changed length, re-map but keep matches by text
+      if(Array.isArray(parsed)){
+        // ensure every entry has id,text,done
+        return parsed.map((it,idx)=>({
+          id:it.id ?? idx,
+          text:it.text ?? DEFAULT_ITEMS[idx] ?? '',
+          done:!!it.done
+        }));
+      }
+      return DEFAULT_ITEMS.map((t,i)=>({id:i,text:t,done:false}));
+    }catch(e){
+      console.warn('Could not load checklist',e);
+      return DEFAULT_ITEMS.map((t,i)=>({id:i,text:t,done:false}));
+    }
+  }
+
+  function saveData(items){
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    }catch(e){
+      console.warn('Save failed', e);
+    }
+  }
+
+  function render(items){
+    el.list.innerHTML = '';
+    items.forEach(item=>{
+      const li = document.createElement('li');
+      li.className = 'item';
+      li.setAttribute('data-id', item.id);
+
+      const cb = document.createElement('button');
+      cb.className = 'checkbox' + (item.done ? ' checked' : '');
+      cb.setAttribute('aria-pressed', item.done ? 'true' : 'false');
+      cb.addEventListener('click', ()=>{
+        item.done = !item.done;
+        saveData(items);
+        render(items);
+      });
+      cb.innerHTML = item.done
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+        : '';
+
+      const label = document.createElement('div');
+      label.className = 'item-label';
+      label.textContent = item.text;
+
+      li.appendChild(cb);
+      li.appendChild(label);
+      el.list.appendChild(li);
+    });
+
+    // update progress
+    const total = items.length || 1;
+    const done = items.filter(x=>x.done).length;
+    const pct = Math.round((done/total)*100);
+    el.progressFill.style.width = pct + '%';
+    el.progressText.textContent = pct + '%';
+  }
+
+  // controls
+  function bindControls(items){
+    el.markAllBtn.onclick = ()=> {
+      items.forEach(i=> i.done = true);
+      saveData(items);
+      render(items);
+    };
+    el.clearAllBtn.onclick = ()=> {
+      if(!confirm('Reset checklist?')) return;
+      items.forEach(i=> i.done = false);
+      saveData(items);
+      render(items);
+    };
+  }
+
+  // init
+  const items = loadData();
+  bindControls(items);
+  render(items);
+
+  // expose for debugging in console (optional)
+  window.__simpleChecklist = {
+    items,
+    save: ()=> saveData(items),
+    resetToDefaults: ()=> {
+      const def = DEFAULT_ITEMS.map((t,i)=>({id:i,text:t,done:false}));
+      saveData(def);
+      location.reload();
+    }
+  };
+})();
+</script>
+</body>
+</html>
